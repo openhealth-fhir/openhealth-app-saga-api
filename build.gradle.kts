@@ -12,6 +12,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation("org.springframework.kafka:spring-kafka")
+    implementation("redis.clients:jedis")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation(libs.protobufJava)
     runtimeOnly("org.postgresql:postgresql")
@@ -28,17 +29,25 @@ sourceSets.main { proto { setSrcDirs(listOf("../openhealth-grpc/proto")); includ
 protobuf { protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" } }
 tasks.test {
     useJUnitPlatform()
+    inputs.property("redisTest", providers.environmentVariable("REDIS_TEST_SERVER").orElse(""))
     inputs.property("pgmqTest", providers.environmentVariable("PGMQ_TEST_SQL").orElse(""))
 }
 
 // Exercise the exact participant used by the sibling services without adding a production dependency.
 val participant = file("../openhealth-app-api")
+val redisSource = participant.resolve("openhealth-infrastructure-redis/src/main/kotlin")
+kotlin.sourceSets.main {
+    kotlin.srcDir(redisSource)
+    kotlin.include("us/myong/openhealth/saga/**", "**/RedisStreams.kt")
+}
 if (participant.isDirectory) {
     kotlin.sourceSets.test {
         kotlin.srcDir(participant.resolve("openhealth-infrastructure-events/src/main/kotlin"))
         kotlin.srcDir(participant.resolve("openhealth-infrastructure-kafka/src/main/kotlin"))
         kotlin.srcDir(participant.resolve("openhealth-infrastructure-pgmq/src/main/kotlin"))
-        kotlin.include("**/SagaQueue.kt", "us/myong/openhealth/saga/**", "**/ReservationParticipant.kt", "**/SagaKafka.kt",
+        kotlin.srcDir(redisSource)
+        kotlin.srcDir(participant.resolve("openhealth-infrastructure-redis/src/test/kotlin"))
+        kotlin.include("**/RedisParticipant.kt", "**/TestRedis.kt", "**/SagaQueue.kt", "us/myong/openhealth/saga/**", "**/ReservationParticipant.kt", "**/SagaKafka.kt",
             "**/SagaReceiver.kt", "**/KafkaConfiguration.kt")
     }
     sourceSets.test { resources.srcDir(participant.resolve("openhealth-infrastructure-events/src/main/resources")) }
